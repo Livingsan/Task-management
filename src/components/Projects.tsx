@@ -32,7 +32,7 @@ import {
   AlertTriangle,
   UserCheck,
 } from 'lucide-react';
-import { Project, Task, User, ProjectRole, ProjectInvitation } from '../types';
+import { Project, Task, User, UserDirectoryEntry, ProjectRole, ProjectInvitation } from '../types';
 
 interface ProjectsProps {
   user: User | null;
@@ -95,7 +95,7 @@ export const Projects: React.FC<ProjectsProps> = ({
   const [inviteUserEmail, setInviteUserEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<ProjectRole>('Member');
   const [inviteLoading, setInviteLoading] = useState(false);
-  const [systemUsers, setSystemUsers] = useState<User[]>([]);
+  const [systemUsers, setSystemUsers] = useState<UserDirectoryEntry[]>([]);
 
   // Form State
   const [name, setName] = useState('');
@@ -121,7 +121,7 @@ export const Projects: React.FC<ProjectsProps> = ({
       const token = localStorage.getItem('taskflow_jwt');
       if (!token) return;
       try {
-        const res = await fetch('/api/v1/users', {
+        const res = await fetch('/api/v1/users/directory', {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (res.ok) {
@@ -977,8 +977,8 @@ export const Projects: React.FC<ProjectsProps> = ({
                   {systemUsers
                     .filter((u) => !(selectedProject.members || []).includes(u.fullName) && !(selectedProject.members || []).includes(u.username))
                     .map((u) => (
-                      <option key={u.id} value={u.email}>
-                        {u.fullName} (@{u.username} - {u.email})
+                      <option key={u.id} value={u.username}>
+                        {u.fullName} (@{u.username})
                       </option>
                     ))}
                 </select>
@@ -993,7 +993,7 @@ export const Projects: React.FC<ProjectsProps> = ({
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. sarah@taskflow.dev"
+                  placeholder="username or email"
                   value={inviteUserEmail}
                   onChange={(e) => setInviteUserEmail(e.target.value)}
                   className="w-full bg-slate-800 dark:bg-slate-800 light:bg-purple-50/50 text-slate-200 dark:text-slate-200 light:text-slate-900 text-xs p-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-purple-500"

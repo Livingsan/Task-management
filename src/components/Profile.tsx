@@ -80,7 +80,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateProfile, onChang
           </div>
 
           <div>
-            <h3 className="text-lg font-bold text-slate-100 dark:text-slate-100 light:text-slate-900">{user?.fullName || 'Alexander Vance'}</h3>
+            <h3 className="text-lg font-bold text-slate-100 dark:text-slate-100 light:text-slate-900">{user?.fullName || 'Demo Admin'}</h3>
             <p className="text-xs dark:text-emerald-400 light:text-purple-600 font-mono font-medium">@{user?.username || 'admin'}</p>
           </div>
 
@@ -149,7 +149,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateProfile, onChang
                   <label className="text-xs font-semibold text-slate-300 dark:text-slate-300 light:text-slate-700 block mb-1">Phone Number</label>
                   <input
                     type="text"
-                    placeholder="+1 (555) 234-5678"
+                    placeholder="Optional phone number"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full bg-slate-800 dark:bg-slate-800 light:bg-purple-50/50 text-slate-200 dark:text-slate-200 light:text-slate-900 text-xs p-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-purple-500"

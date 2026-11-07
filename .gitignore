@@ -1,12 +1,23 @@
 # Dependencies
 node_modules/
 .pnpm-store/
+.venv/
 
 # Production build outputs
 dist/
 build/
 out/
 .vite/
+
+# Local data and generated screenshots may contain private information
+assets/
+screenshots/
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bson
+*.archive
 
 # Local Environment Variables
 .env
@@ -15,6 +26,8 @@ out/
 .env.test.local
 .env.production.local
 *.env
+.env.*
+!.env.example
 
 # Logs & Debugging
 npm-debug.log*

@@ -3,6 +3,10 @@ import { Request, Response } from 'express';
 const OLLAMA_BASE_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'mistral';
 
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 async function callOllama(prompt: string): Promise<string> {
   try {
     const response = await fetch(`${OLLAMA_BASE_URL}/api/generate`, {
@@ -29,8 +33,15 @@ async function callOllama(prompt: string): Promise<string> {
       throw new Error('Ollama returned an empty response');
     }
     return data.response;
-  } catch (error: any) {
-    if (error.cause?.code === 'ECONNREFUSED' || error.message?.includes('ECONNREFUSED')) {
+  } catch (error: unknown) {
+    const cause = error && typeof error === 'object' && 'cause' in error
+      ? error.cause
+      : undefined;
+    const causeCode = cause && typeof cause === 'object' && 'code' in cause
+      ? cause.code
+      : undefined;
+    const message = getErrorMessage(error);
+    if (causeCode === 'ECONNREFUSED' || message.includes('ECONNREFUSED')) {
       throw new Error('Cannot connect to Ollama. Start it with: ollama serve');
     }
     throw error;
@@ -148,10 +159,11 @@ Example format:
     }
 
     return res.json({ subtasks, ai_generated: true });
-  } catch (error: any) {
-    console.error('AI breakdown error:', error.message);
+  } catch (error: unknown) {
+    const message = getErrorMessage(error);
+    console.error('AI breakdown error:', message);
     return res.status(503).json({
-      error: `AI service error: ${error.message}`,
+      error: `AI service error: ${message}`,
       ai_generated: false,
     });
   }
@@ -202,10 +214,11 @@ RECOMMENDATION: [One concise sentence advice on scheduling]`;
     const analysis = parsePriorityAnalysis(rawResponse);
 
     return res.json({ ...analysis, ai_generated: true });
-  } catch (error: any) {
-    console.error('AI priority error:', error.message);
+  } catch (error: unknown) {
+    const message = getErrorMessage(error);
+    console.error('AI priority error:', message);
     return res.status(503).json({
-      error: `AI service error: ${error.message}`,
+      error: `AI service error: ${message}`,
       ai_generated: false,
     });
   }

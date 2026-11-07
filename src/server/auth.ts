@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import jwt, { type SignOptions } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import {
   findUserByEmail,
@@ -17,6 +17,25 @@ import {
 import { User } from '../types';
 
 const JWT_SECRET = process.env.JWT_SECRET as string;
+function getJwtExpiration(): SignOptions['expiresIn'] {
+  const configured = process.env.JWT_EXPIRES_IN;
+  if (!configured) return '24h';
+
+  if (/^\d+$/.test(configured)) {
+    const seconds = Number(configured);
+    if (Number.isSafeInteger(seconds) && seconds > 0) return seconds;
+  }
+
+  const match = configured.match(/^(\d+)\s*(s|sec|seconds?|m|min|minutes?|h|hours?|d|days?)$/i);
+  if (match && Number(match[1]) > 0) {
+    const unit = match[2].toLowerCase()[0];
+    return `${match[1]}${unit}` as NonNullable<SignOptions['expiresIn']>;
+  }
+
+  throw new Error('JWT_EXPIRES_IN must be a positive number of seconds or a duration such as 24h or 7d.');
+}
+
+const JWT_EXPIRES_IN = getJwtExpiration();
 if (!JWT_SECRET) {
   console.error('FATAL ERROR: JWT_SECRET environment variable is not set.');
   process.exit(1);
@@ -35,7 +54,7 @@ export function generateToken(user: User): string {
       role: user.role,
     },
     JWT_SECRET,
-    { expiresIn: '24h' }
+    { expiresIn: JWT_EXPIRES_IN }
   );
 }
 
@@ -293,6 +312,14 @@ export async function handleChangePassword(req: AuthenticatedRequest, res: Respo
 export async function handleGetAllUsers(_req: Request, res: Response) {
   const users = await getAllUsers();
   return res.json(users);
+}
+
+export async function handleGetUserDirectory(_req: AuthenticatedRequest, res: Response) {
+  const users = await getAllUsers();
+  const directory = users
+    .filter((user) => user.active !== false)
+    .map(({ id, username, fullName, avatarUrl }) => ({ id, username, fullName, avatarUrl }));
+  return res.json(directory);
 }
 
 export async function handleDeleteUser(req: AuthenticatedRequest, res: Response) {

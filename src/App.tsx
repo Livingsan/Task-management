@@ -17,7 +17,7 @@ import { TaskModal } from './components/TaskModal';
 import { TaskDetailModal } from './components/TaskDetailModal';
 import { AuthModal } from './components/AuthModal';
 
-import { Task, TaskStatus, TaskPriority, DashboardStats, User, AuthResponse, AppView, Project, Notification } from './types';
+import { Task, TaskInput, TaskStatus, TaskPriority, DashboardStats, User, AuthResponse, AppView, Project, Notification, Subtask } from './types';
 import { CheckCircle2 } from 'lucide-react';
 
 export default function App() {
@@ -193,7 +193,7 @@ export default function App() {
   };
 
   // Task Mutation Handlers
-  const handleCreateOrUpdateTask = async (taskPayload: any) => {
+  const handleCreateOrUpdateTask = async (taskPayload: TaskInput) => {
     if (!jwtToken) {
       setIsAuthModalOpen(true);
       return;
@@ -248,7 +248,7 @@ export default function App() {
 
   const handleDuplicateTask = async (task: Task) => {
     if (!jwtToken) return;
-    const duplicatePayload = {
+    const duplicatePayload: TaskInput = {
       title: `${task.title} (Copy)`,
       description: task.description,
       status: 'TODO',
@@ -288,7 +288,7 @@ export default function App() {
     }
   };
 
-  const handleUpdateSubtasks = async (taskId: string, updatedSubtasks: any[]) => {
+  const handleUpdateSubtasks = async (taskId: string, updatedSubtasks: Subtask[]) => {
     if (!jwtToken) return;
 
     try {

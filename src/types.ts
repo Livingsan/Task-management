@@ -29,6 +29,8 @@ export interface User {
   createdAt: string;
 }
 
+export type UserDirectoryEntry = Pick<User, 'id' | 'username' | 'fullName' | 'avatarUrl'>;
+
 export interface Subtask {
   id: string;
   title: string;
@@ -75,6 +77,21 @@ export interface Task {
   archived?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TaskInput {
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  category: string;
+  dueDate: string;
+  startDate?: string;
+  assignedTo: string;
+  tags: string[];
+  subtasks: Subtask[];
+  estimatedHours: number;
+  projectId?: string;
 }
 
 export interface TimeLog {

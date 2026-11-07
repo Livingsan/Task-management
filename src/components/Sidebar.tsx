@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   Zap,
   Tag,
+  type LucideIcon,
 } from 'lucide-react';
 import { TaskStatus, TaskPriority, AppView, User } from '../types';
 
@@ -37,7 +38,7 @@ interface SidebarProps {
 interface ModuleItem {
   id: AppView;
   label: string;
-  icon: any;
+  icon: LucideIcon;
   badge?: number;
 }
 
@@ -69,7 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isAdmin = user?.role === 'ROLE_ADMIN';
 
-  const statuses: { id: TaskStatus | 'ALL'; label: string; icon: any }[] = [
+  const statuses: { id: TaskStatus | 'ALL'; label: string; icon: LucideIcon }[] = [
     { id: 'ALL', label: 'All Statuses', icon: Filter },
     { id: 'BACKLOG', label: 'Backlog', icon: Clock },
     { id: 'TODO', label: 'To Do', icon: FolderKanban },

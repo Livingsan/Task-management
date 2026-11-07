@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { X, Plus, Trash2, Sparkles, CheckCircle2, Clock, Calendar, AlertCircle } from 'lucide-react';
-import { Task, TaskStatus, TaskPriority, User, Project } from '../types';
+import { Task, TaskStatus, TaskPriority, TaskInput, UserDirectoryEntry, Project } from '../types';
 
 interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (taskData: any) => void;
+  onSubmit: (taskData: TaskInput) => void;
   initialTask?: Task | null;
   defaultStatus?: TaskStatus;
   defaultDate?: string;
@@ -50,14 +50,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     ai_generated?: boolean;
   } | null>(null);
 
-  const [availableUsers, setAvailableUsers] = useState<User[]>([]);
+  const [availableUsers, setAvailableUsers] = useState<UserDirectoryEntry[]>([]);
 
   useEffect(() => {
     const fetchUsers = async () => {
       const token = localStorage.getItem('taskflow_jwt');
       if (!token) return;
       try {
-        const res = await fetch('/api/v1/users', {
+        const res = await fetch('/api/v1/users/directory', {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (res.ok) {
@@ -90,7 +90,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     } else {
       const defaultProj = projects[0];
       const defaultProjId = defaultProj?.id || '';
-      const initialMember = defaultProj?.members?.[0] || 'Alexander Vance';
+      const initialMember = defaultProj?.members?.[0] || 'Demo Admin';
 
       setTitle('');
       setDescription('');
@@ -476,16 +476,23 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   );
 
                   if (matchedUsers.length > 0) {
-                    return matchedUsers.map((u) => (
-                      <option key={u.id} value={u.fullName}>
-                        {u.fullName}
-                      </option>
-                    ));
+                    return (
+                      <>
+                        {memberList.includes(assignedTo)
+                          && !matchedUsers.some((user) => user.username === assignedTo)
+                          && <option value={assignedTo}>{assignedTo}</option>}
+                        {matchedUsers.map((user) => (
+                          <option key={user.id} value={user.username}>
+                            {user.fullName}
+                          </option>
+                        ))}
+                      </>
+                    );
                   }
 
                   if (memberList.length > 0) {
-                    return memberList.map((m) => (
-                      <option key={m} value={m}>{m}</option>
+                    return memberList.map((member) => (
+                      <option key={member} value={member}>{member}</option>
                     ));
                   }
 

@@ -3,7 +3,6 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
-import { createServer as createViteServer } from 'vite';
 
 import { connectToDatabase, initializeDatabase } from './server/db';
 import {
@@ -11,6 +10,7 @@ import {
   handleLogin,
   handleGetMe,
   handleGetAllUsers,
+  handleGetUserDirectory,
   handleUpdateProfile,
   handleChangePassword,
   handleDeleteUser,
@@ -56,7 +56,14 @@ import { aiBreakdownHandler, aiPriorityHandler } from './server/aiController';
 dotenv.config();
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
+app.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH'].includes(req.method)) return next();
+  if (!req.is('application/json') || !req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'A JSON object body is required' });
+  }
+  return next();
+});
 
 // CORS: allow configured origins (defaults to localhost in dev, override via ALLOWED_ORIGINS in production)
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000,http://localhost:4173')
@@ -92,7 +99,8 @@ app.put('/api/v1/auth/profile', authenticateJwt, handleUpdateProfile);
 app.post('/api/v1/auth/change-password', authenticateJwt, handleChangePassword);
 
 /* User & Admin Routes */
-app.get('/api/v1/users', authenticateJwt, handleGetAllUsers);
+app.get('/api/v1/users', authenticateJwt, requireAdmin, handleGetAllUsers);
+app.get('/api/v1/users/directory', authenticateJwt, handleGetUserDirectory);
 app.delete('/api/v1/admin/users/:id', authenticateJwt, requireAdmin, handleDeleteUser);
 app.put('/api/v1/admin/users/:id/role', authenticateJwt, requireAdmin, handleUpdateUserRole);
 app.put('/api/v1/admin/users/:id/active', authenticateJwt, requireAdmin, handleToggleUserActive);
@@ -156,6 +164,7 @@ async function serveFrontend() {
     return;
   }
 
+  const { createServer: createViteServer } = await import('vite');
   const vite = await createViteServer({
     root,
     server: { middlewareMode: true },
@@ -183,10 +192,16 @@ async function start() {
   await serveFrontend();
 
   // Centralized JSON error handler — must be registered after all routes
-  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error('[Unhandled Error]', err);
-    const status = err.status || err.statusCode || 500;
-    const message = (status < 500 && err.message) ? err.message : 'Internal Server Error';
+    const errorRecord = err && typeof err === 'object' ? err as Record<string, unknown> : undefined;
+    const candidateStatus = errorRecord?.status ?? errorRecord?.statusCode;
+    const status = typeof candidateStatus === 'number' && candidateStatus >= 400 && candidateStatus < 600
+      ? candidateStatus
+      : 500;
+    const message = status < 500 && typeof errorRecord?.message === 'string'
+      ? errorRecord.message
+      : 'Internal Server Error';
     return res.status(status).json({ error: message });
   });
 

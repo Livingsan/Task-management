@@ -9,6 +9,23 @@ dist/**
 # Local environment files
 .env
 .env.*
+*.env
+.venv
+assets
+screenshots
+*.db
+*.sqlite
+*.sqlite3
+*.bson
+*.archive
+*.dump
+*.sql
+*.sql.gz
+*.dump.gz
+*.bson.gz
+*.archive.gz
+*.bak
+*.backup
 
 # Logs
 npm-debug.log*

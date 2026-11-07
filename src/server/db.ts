@@ -1,7 +1,9 @@
 import 'dotenv/config';
-import mongoose from 'mongoose';
+import mongoose, { type FilterQuery } from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { TaskModel, UserModel, ProjectModel, ProjectInvitationModel, NotificationModel } from './models';
+import { randomBytes } from 'node:crypto';
+import { getMongoAuthOptions } from './mongoConfig';
+import { TaskModel, UserModel, ProjectModel, ProjectInvitationModel, NotificationModel, type IProjectInvitationDocument } from './models';
 import {
   DashboardStats,
   Task,
@@ -18,14 +20,52 @@ import {
   ProjectInvitationStatus,
 } from '../types';
 
+type DatabaseRecord = Record<string, unknown>;
+
+function asDatabaseRecord(value: unknown): DatabaseRecord | undefined {
+  return value && typeof value === 'object' ? value as DatabaseRecord : undefined;
+}
+
+function stringField(record: DatabaseRecord, key: string, fallback = ''): string {
+  const value = record[key];
+  return typeof value === 'string' ? value : fallback;
+}
+
+function numberField(record: DatabaseRecord, key: string, fallback = 0): number {
+  const value = record[key];
+  return typeof value === 'number' ? value : fallback;
+}
+
+function arrayField<T>(record: DatabaseRecord, key: string): T[] {
+  const value = record[key];
+  return Array.isArray(value) ? value as T[] : [];
+}
+
+function recordId(record: DatabaseRecord): string {
+  const id = record.id;
+  if (typeof id === 'string') return id;
+  const mongoId = record._id;
+  return mongoId && typeof mongoId === 'object' ? String(mongoId) : '';
+}
+
 export async function connectToDatabase() {
   if (mongoose.connection.readyState === 1) {
     return mongoose.connection;
   }
 
   const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/taskflow';
+  const username = process.env.MONGO_USERNAME;
+  const password = process.env.MONGO_PASSWORD;
+  const authOptions = getMongoAuthOptions(
+    username,
+    password,
+    process.env.MONGO_AUTH_SOURCE || process.env.MONGO_DB_NAME || 'taskflow',
+    process.env.NODE_ENV === 'production'
+  );
+
   await mongoose.connect(mongoUri, {
     dbName: process.env.MONGO_DB_NAME || 'taskflow',
+    ...authOptions,
   });
 
   return mongoose.connection;
@@ -42,39 +82,42 @@ export async function initializeDatabase() {
       process.exit(1);
     }
     const hashedPassword = await bcrypt.hash(adminPassword, 10);
+    const demoPasswordHashes = await Promise.all(
+      Array.from({ length: 2 }, () => bcrypt.hash(randomBytes(32).toString('hex'), 10))
+    );
     const users = [
       {
         username: 'admin',
-        email: 'admin@taskflow.dev',
-        fullName: 'Alexander Vance',
+        email: 'admin@example.test',
+        fullName: 'Demo Admin',
         role: 'ROLE_ADMIN',
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
-        phone: '+1 (555) 234-5678',
+        avatarUrl: '',
+        phone: '',
         active: true,
         createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
         passwordHash: hashedPassword,
       },
       {
-        username: 'sarah_dev',
-        email: 'sarah@taskflow.dev',
-        fullName: 'Sarah Chen',
+        username: 'demo_user_one',
+        email: 'demo_user_one@example.test',
+        fullName: 'Demo User One',
         role: 'ROLE_USER',
-        avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=200',
-        phone: '+1 (555) 345-6789',
+        avatarUrl: '',
+        phone: '',
         active: true,
         createdAt: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString(),
-        passwordHash: hashedPassword,
+        passwordHash: demoPasswordHashes[0],
       },
       {
-        username: 'marcus_m',
-        email: 'marcus@taskflow.dev',
-        fullName: 'Marcus Miller',
+        username: 'demo_user_two',
+        email: 'demo_user_two@example.test',
+        fullName: 'Demo User Two',
         role: 'ROLE_USER',
-        avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200',
-        phone: '+1 (555) 456-7890',
+        avatarUrl: '',
+        phone: '',
         active: true,
         createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-        passwordHash: hashedPassword,
+        passwordHash: demoPasswordHashes[1],
       },
     ];
 
@@ -92,20 +135,20 @@ export async function initializeDatabase() {
         endDate: new Date(now.getTime() + 45 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         status: 'active',
         progress: 65,
-        members: ['Alexander Vance', 'Sarah Chen', 'Marcus Miller'],
+        members: ['Demo Admin', 'Demo User One', 'Demo User Two'],
         projectMembers: [
-          { username: 'admin', fullName: 'Alexander Vance', role: 'Owner', joinedAt: new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000).toISOString() },
-          { username: 'sarah_dev', fullName: 'Sarah Chen', role: 'Manager', joinedAt: new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000).toISOString() },
-          { username: 'marcus_m', fullName: 'Marcus Miller', role: 'Member', joinedAt: new Date(now.getTime() - 12 * 24 * 60 * 60 * 1000).toISOString() },
+          { username: 'admin', fullName: 'Demo Admin', role: 'Owner', joinedAt: new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000).toISOString() },
+          { username: 'demo_user_one', fullName: 'Demo User One', role: 'Manager', joinedAt: new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000).toISOString() },
+          { username: 'demo_user_two', fullName: 'Demo User Two', role: 'Member', joinedAt: new Date(now.getTime() - 12 * 24 * 60 * 60 * 1000).toISOString() },
         ],
         color: '#7C3AED',
         icon: 'FolderKanban',
         files: [
-          { id: 'f-1', name: 'UI_Design_Tokens.pdf', size: '2.4 MB', uploadedBy: 'Alexander Vance', uploadedAt: new Date().toISOString() },
-          { id: 'f-2', name: 'Architecture_Blueprint.png', size: '1.8 MB', uploadedBy: 'Sarah Chen', uploadedAt: new Date().toISOString() },
+          { id: 'f-1', name: 'UI_Design_Tokens.pdf', size: '2.4 MB', uploadedBy: 'Demo Admin', uploadedAt: new Date().toISOString() },
+          { id: 'f-2', name: 'Architecture_Blueprint.png', size: '1.8 MB', uploadedBy: 'Demo User One', uploadedAt: new Date().toISOString() },
         ],
         activity: [
-          { id: 'a-1', user: 'Alexander Vance', action: 'created project', target: 'Enterprise Platform Redesign', timestamp: new Date().toISOString() },
+          { id: 'a-1', user: 'Demo Admin', action: 'created project', target: 'Enterprise Platform Redesign', timestamp: new Date().toISOString() },
         ],
         createdBy: 'admin',
       },
@@ -116,10 +159,10 @@ export async function initializeDatabase() {
         endDate: new Date(now.getTime() + 25 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         status: 'active',
         progress: 35,
-        members: ['Marcus Miller', 'Alexander Vance'],
+        members: ['Demo User Two', 'Demo Admin'],
         projectMembers: [
-          { username: 'admin', fullName: 'Alexander Vance', role: 'Owner', joinedAt: new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000).toISOString() },
-          { username: 'marcus_m', fullName: 'Marcus Miller', role: 'Member', joinedAt: new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000).toISOString() },
+          { username: 'admin', fullName: 'Demo Admin', role: 'Owner', joinedAt: new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000).toISOString() },
+          { username: 'demo_user_two', fullName: 'Demo User Two', role: 'Member', joinedAt: new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000).toISOString() },
         ],
         color: '#4F46E5',
         icon: 'Server',
@@ -134,15 +177,15 @@ export async function initializeDatabase() {
         endDate: new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         status: 'active',
         progress: 85,
-        members: ['Sarah Chen'],
+        members: ['Demo User One'],
         projectMembers: [
-          { username: 'sarah_dev', fullName: 'Sarah Chen', role: 'Owner', joinedAt: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString() },
+          { username: 'demo_user_one', fullName: 'Demo User One', role: 'Owner', joinedAt: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString() },
         ],
         color: '#10B981',
         icon: 'Smartphone',
         files: [],
         activity: [],
-        createdBy: 'sarah_dev',
+        createdBy: 'demo_user_one',
       },
     ];
 
@@ -164,8 +207,8 @@ export async function initializeDatabase() {
         category: 'UI/UX Design',
         dueDate: new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         startDate: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        assignedTo: 'Alexander Vance',
-        reporter: 'Sarah Chen',
+        assignedTo: 'Demo Admin',
+        reporter: 'Demo User One',
         createdBy: 'admin',
         tags: ['Design System', 'UI/UX', 'Frontend'],
         subtasks: [
@@ -177,7 +220,7 @@ export async function initializeDatabase() {
           { id: 'att-1', fileName: 'Design_System_Spec.pdf', fileUrl: '#', fileSize: '1.4 MB', uploadedAt: new Date().toISOString() },
         ],
         comments: [
-          { id: 'c-1', text: 'Color tokens look great! Purple accent adds a sleek SaaS feel.', authorId: 'usr-2', authorName: 'Sarah Chen', createdAt: new Date().toISOString() }
+          { id: 'c-1', text: 'Color tokens look great! Purple accent adds a sleek SaaS feel.', authorId: 'usr-2', authorName: 'Demo User One', createdAt: new Date().toISOString() }
         ],
         estimatedHours: 8,
         spentHours: 7.5,
@@ -195,8 +238,8 @@ export async function initializeDatabase() {
         category: 'Product Features',
         dueDate: new Date(now.getTime() + 1 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         startDate: new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        assignedTo: 'Sarah Chen',
-        reporter: 'Alexander Vance',
+        assignedTo: 'Demo User One',
+        reporter: 'Demo Admin',
         createdBy: 'admin',
         tags: ['Kanban', 'Interactive', 'UX'],
         subtasks: [
@@ -222,9 +265,9 @@ export async function initializeDatabase() {
         category: 'Backend Architecture',
         dueDate: new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         startDate: new Date(now.getTime()).toISOString().split('T')[0],
-        assignedTo: 'Marcus Miller',
-        reporter: 'Sarah Chen',
-        createdBy: 'sarah_dev',
+        assignedTo: 'Demo User Two',
+        reporter: 'Demo User One',
+        createdBy: 'demo_user_one',
         tags: ['Performance', 'Database', 'Backend'],
         subtasks: [
           { id: 'st-103-1', title: 'Benchmark current query execution plan', completed: false },
@@ -248,8 +291,8 @@ export async function initializeDatabase() {
         category: 'Product Features',
         dueDate: new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         startDate: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        assignedTo: 'Alexander Vance',
-        reporter: 'Marcus Miller',
+        assignedTo: 'Demo Admin',
+        reporter: 'Demo User Two',
         createdBy: 'admin',
         tags: ['Data Table', 'Export', 'Bulk Actions'],
         subtasks: [
@@ -274,9 +317,9 @@ export async function initializeDatabase() {
         category: 'Productivity',
         dueDate: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         startDate: new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        assignedTo: 'Sarah Chen',
-        reporter: 'Marcus Miller',
-        createdBy: 'marcus_m',
+        assignedTo: 'Demo User One',
+        reporter: 'Demo User Two',
+        createdBy: 'demo_user_two',
         tags: ['Notifications', 'Events'],
         subtasks: [
           { id: 'st-105-1', title: 'Setup event listeners', completed: false },
@@ -300,8 +343,8 @@ export async function initializeDatabase() {
         category: 'Security',
         dueDate: new Date(now.getTime()).toISOString().split('T')[0], // Due Today!
         startDate: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        assignedTo: 'Marcus Miller',
-        reporter: 'Alexander Vance',
+        assignedTo: 'Demo User Two',
+        reporter: 'Demo Admin',
         createdBy: 'admin',
         tags: ['Security', 'RBAC', 'Auth'],
         subtasks: [
@@ -350,104 +393,115 @@ export async function initializeDatabase() {
   }
 }
 
-function toUser(data: any): User | undefined {
+function toUser(value: unknown): User | undefined {
+  const data = asDatabaseRecord(value);
   if (!data) return undefined;
   return {
-    id: data.id || data._id?.toString(),
-    username: data.username,
-    email: data.email,
-    fullName: data.fullName,
-    role: data.role,
-    avatarUrl: data.avatarUrl,
-    phone: data.phone || '',
+    id: recordId(data),
+    username: stringField(data, 'username'),
+    email: stringField(data, 'email'),
+    fullName: stringField(data, 'fullName'),
+    role: data.role === 'ROLE_ADMIN' ? 'ROLE_ADMIN' : 'ROLE_USER',
+    avatarUrl: stringField(data, 'avatarUrl') || undefined,
+    phone: stringField(data, 'phone'),
     active: data.active !== false,
-    createdAt: data.createdAt,
+    createdAt: stringField(data, 'createdAt'),
   };
 }
 
-function toTask(data: any): Task | undefined {
+function toTask(value: unknown): Task | undefined {
+  const data = asDatabaseRecord(value);
   if (!data) return undefined;
   return {
-    id: data.id || data._id?.toString(),
-    title: data.title,
-    description: data.description,
-    status: data.status,
-    priority: data.priority,
-    category: data.category,
-    dueDate: data.dueDate,
-    startDate: data.startDate || '',
-    assignedTo: data.assignedTo,
-    reporter: data.reporter || '',
-    createdBy: data.createdBy,
-    tags: data.tags || [],
-    subtasks: data.subtasks || [],
-    attachments: data.attachments || [],
-    comments: data.comments || [],
-    timeLogs: data.timeLogs || [],
-    estimatedHours: data.estimatedHours || 4,
-    spentHours: data.spentHours || 0,
-    progress: data.progress || 0,
-    projectId: data.projectId || '',
+    id: recordId(data),
+    title: stringField(data, 'title'),
+    description: stringField(data, 'description'),
+    status: ['BACKLOG', 'TODO', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED'].includes(String(data.status))
+      ? data.status as TaskStatus
+      : 'TODO',
+    priority: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(String(data.priority))
+      ? data.priority as TaskPriority
+      : 'MEDIUM',
+    category: stringField(data, 'category'),
+    dueDate: stringField(data, 'dueDate'),
+    startDate: stringField(data, 'startDate'),
+    assignedTo: stringField(data, 'assignedTo'),
+    reporter: stringField(data, 'reporter'),
+    createdBy: stringField(data, 'createdBy'),
+    tags: arrayField<string>(data, 'tags'),
+    subtasks: arrayField<Task['subtasks'][number]>(data, 'subtasks'),
+    attachments: arrayField<NonNullable<Task['attachments']>[number]>(data, 'attachments'),
+    comments: arrayField<NonNullable<Task['comments']>[number]>(data, 'comments'),
+    timeLogs: arrayField<NonNullable<Task['timeLogs']>[number]>(data, 'timeLogs'),
+    estimatedHours: numberField(data, 'estimatedHours', 4),
+    spentHours: numberField(data, 'spentHours'),
+    progress: numberField(data, 'progress'),
+    projectId: stringField(data, 'projectId'),
     archived: Boolean(data.archived),
-    createdAt: data.createdAt,
-    updatedAt: data.updatedAt,
+    createdAt: stringField(data, 'createdAt'),
+    updatedAt: stringField(data, 'updatedAt'),
   };
 }
 
-function toProject(data: any): Project | undefined {
+function toProject(value: unknown): Project | undefined {
+  const data = asDatabaseRecord(value);
   if (!data) return undefined;
   return {
-    id: data.id || data._id?.toString(),
-    name: data.name,
-    description: data.description,
-    startDate: data.startDate,
-    endDate: data.endDate,
-    status: data.status,
-    progress: data.progress || 0,
-    members: data.members || [],
-    projectMembers: data.projectMembers || [],
-    color: data.color || '#7C3AED',
-    icon: data.icon || 'FolderKanban',
-    files: data.files || [],
-    activity: data.activity || [],
-    createdBy: data.createdBy,
-    createdAt: data.createdAt,
-    updatedAt: data.updatedAt,
+    id: recordId(data),
+    name: stringField(data, 'name'),
+    description: stringField(data, 'description'),
+    startDate: stringField(data, 'startDate'),
+    endDate: stringField(data, 'endDate'),
+    status: ['active', 'completed', 'archived', 'on-hold'].includes(String(data.status))
+      ? data.status as Project['status']
+      : 'active',
+    progress: numberField(data, 'progress'),
+    members: arrayField<string>(data, 'members'),
+    projectMembers: arrayField<NonNullable<Project['projectMembers']>[number]>(data, 'projectMembers'),
+    color: stringField(data, 'color', '#7C3AED'),
+    icon: stringField(data, 'icon', 'FolderKanban'),
+    files: arrayField<NonNullable<Project['files']>[number]>(data, 'files'),
+    activity: arrayField<NonNullable<Project['activity']>[number]>(data, 'activity'),
+    createdBy: stringField(data, 'createdBy'),
+    createdAt: stringField(data, 'createdAt'),
+    updatedAt: stringField(data, 'updatedAt'),
   };
 }
 
-function toNotification(data: any): Notification | undefined {
+function toNotification(value: unknown): Notification | undefined {
+  const data = asDatabaseRecord(value);
   if (!data) return undefined;
   return {
-    id: data.id || data._id?.toString(),
-    type: data.type,
-    title: data.title,
-    message: data.message,
-    userId: data.userId,
+    id: recordId(data),
+    type: data.type as Notification['type'],
+    title: stringField(data, 'title'),
+    message: stringField(data, 'message'),
+    userId: stringField(data, 'userId'),
     read: Boolean(data.read),
-    taskId: data.taskId,
-    projectId: data.projectId,
-    invitationId: data.invitationId,
-    createdAt: data.createdAt,
+    taskId: stringField(data, 'taskId') || undefined,
+    projectId: stringField(data, 'projectId') || undefined,
+    invitationId: stringField(data, 'invitationId') || undefined,
+    createdAt: stringField(data, 'createdAt'),
   };
 }
 
-function toProjectInvitation(data: any): ProjectInvitation | undefined {
+function toProjectInvitation(value: unknown): ProjectInvitation | undefined {
+  const data = asDatabaseRecord(value);
   if (!data) return undefined;
   return {
-    id: data.id || data._id?.toString(),
-    projectId: data.projectId,
-    projectName: data.projectName,
-    invitedUserId: data.invitedUserId,
-    invitedUserEmail: data.invitedUserEmail,
-    invitedUserName: data.invitedUserName,
-    invitedUserFullName: data.invitedUserFullName,
-    inviterId: data.inviterId,
-    inviterName: data.inviterName,
-    role: data.role,
-    status: data.status,
-    createdAt: data.createdAt,
-    updatedAt: data.updatedAt,
+    id: recordId(data),
+    projectId: stringField(data, 'projectId'),
+    projectName: stringField(data, 'projectName'),
+    invitedUserId: stringField(data, 'invitedUserId'),
+    invitedUserEmail: stringField(data, 'invitedUserEmail'),
+    invitedUserName: stringField(data, 'invitedUserName'),
+    invitedUserFullName: stringField(data, 'invitedUserFullName'),
+    inviterId: stringField(data, 'inviterId'),
+    inviterName: stringField(data, 'inviterName'),
+    role: data.role as ProjectRole,
+    status: data.status as ProjectInvitationStatus,
+    createdAt: stringField(data, 'createdAt'),
+    updatedAt: stringField(data, 'updatedAt'),
   };
 }
 
@@ -520,6 +574,7 @@ export async function updateUserRole(id: string, role: 'ROLE_USER' | 'ROLE_ADMIN
 /* Tasks */
 export async function getTasks(params?: TaskFilterParams): Promise<Task[]> {
   const query: Record<string, unknown> = {};
+  const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   if (params?.archived === true) {
     query.archived = true;
@@ -530,7 +585,7 @@ export async function getTasks(params?: TaskFilterParams): Promise<Task[]> {
   }
 
   if (params?.search && params.search.trim() !== '') {
-    const q = params.search.toLowerCase().trim();
+    const q = escapeRegex(params.search.toLowerCase().trim());
     query.$or = [
       { title: { $regex: q, $options: 'i' } },
       { description: { $regex: q, $options: 'i' } },
@@ -548,15 +603,15 @@ export async function getTasks(params?: TaskFilterParams): Promise<Task[]> {
   }
 
   if (params?.category && params.category !== 'ALL') {
-    query.category = { $regex: `^${params.category}$`, $options: 'i' };
+    query.category = { $regex: `^${escapeRegex(params.category)}$`, $options: 'i' };
   }
 
   if (params?.tag && params.tag !== 'ALL') {
-    query.tags = { $elemMatch: { $regex: `^${params.tag}$`, $options: 'i' } };
+    query.tags = { $elemMatch: { $regex: `^${escapeRegex(params.tag)}$`, $options: 'i' } };
   }
 
   if (params?.assignedTo) {
-    query.assignedTo = { $regex: params.assignedTo, $options: 'i' };
+    query.assignedTo = { $regex: escapeRegex(params.assignedTo), $options: 'i' };
   }
 
   if (params?.projectId) {
@@ -810,7 +865,7 @@ export async function getInvitationsByProjectId(projectId: string): Promise<Proj
 }
 
 export async function getInvitationsForUser(userId: string, email?: string, username?: string): Promise<ProjectInvitation[]> {
-  const orConditions: any[] = [{ invitedUserId: userId }];
+  const orConditions: FilterQuery<IProjectInvitationDocument>[] = [{ invitedUserId: userId }];
   if (email) orConditions.push({ invitedUserEmail: email.toLowerCase() });
   if (username) orConditions.push({ invitedUserName: username.toLowerCase() });
 
@@ -874,9 +929,10 @@ export async function createNotification(notif: Omit<Notification, 'id' | 'creat
 }
 
 /* Analytics */
-export async function getDashboardStats(): Promise<DashboardStats> {
-  const tasks = await TaskModel.find({ archived: { $ne: true } });
-  const taskData = tasks.map((doc) => toTask(doc.toJSON())).filter(Boolean) as Task[];
+export async function getDashboardStats(visibleTasks?: Task[]): Promise<DashboardStats> {
+  const taskData = visibleTasks ?? (await TaskModel.find({ archived: { $ne: true } }))
+    .map((doc) => toTask(doc.toJSON()))
+    .filter(Boolean) as Task[];
 
   const todayStr = new Date().toISOString().split('T')[0];
 
